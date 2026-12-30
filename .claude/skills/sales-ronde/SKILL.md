@@ -51,6 +51,8 @@ zelf `state` op `akkoord` of `gedaan`, en verwijdert geen uitsluitingen.
   hun tanken of laden betekent; noem daarna de twee tot vier voordelen uit het profiel die daar bij passen (niet
   allemaal); sluit af met een concreet voorstel voor een korte afspraak bij hen. Geen standaardtekst die bij elk bedrijf
   past, en een onderwerp dat over hen gaat.
+- Gaat een bericht of e-mail over laden, noem dan altijd ook het tanken op het grote netwerk uit het profiel (aantal
+  merken en locaties, met een paar merknamen), ook bij bedrijven die vooral elektrisch rijden.
 - Beweer alleen wat in profiel, campagne of bron staat; beloof geen prijzen.
 - Verstuur nooit e-mail en maak geen Gmail-concepten. De gebruiker downloadt goedgekeurde mails op de pagina als zip en
   verstuurt ze zelf vanuit Outlook.

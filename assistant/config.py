@@ -31,6 +31,16 @@ class Config:
     api_host: str = os.getenv("API_HOST", "0.0.0.0")
     api_port: int = int(os.getenv("API_PORT", "8080"))
 
+    sales_interval_minutes: int = int(os.getenv("SALES_INTERVAL_MINUTES", "120"))
+    sales_max_runs: int = int(os.getenv("SALES_MAX_RUNS_PER_DAY", "8"))
+    sales_max_connects: int = int(os.getenv("SALES_MAX_CONNECTS_PER_DAY", "20"))
+    sales_max_messages: int = int(os.getenv("SALES_MAX_MESSAGES_PER_DAY", "20"))
+    sales_morning: str = os.getenv("SALES_MORNING", "08:00")
+
+    @property
+    def sales_profile(self) -> Path:
+        return self.data_dir / "sales_profile.md"
+
     @property
     def db_path(self) -> Path:
         return self.data_dir / "assistant.db"

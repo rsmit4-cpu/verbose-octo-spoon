@@ -145,6 +145,50 @@ FC Utrecht ben"). Je kunt direct op het overzicht reageren, bijv. "verplaats die
 
 Stond de computer om dat tijdstip uit, dan komt het overzicht alsnog als hij binnen 2 uur weer aan gaat.
 
+## Sales agent
+
+Een agent die op de achtergrond doorwerkt: hij zoekt bedrijven en beslissers op internet, zoekt gepubliceerde zakelijke
+e-mailadressen, schrijft berichten en stelt antwoorden voor op reacties. **Hij verstuurt zelf nooit iets.**
+
+| Stap | Wie |
+|---|---|
+| Zoeken op internet en berichten schrijven (elke 2 uur, ook 's nachts) | Agent |
+| Goedkeuren: elke werkdag om 8:00 een lijst, of via `/voorstellen` | Jij |
+| Uitvoeren vanaf de werklijst in je browser (`/sales`) | Jij, of je Chrome-extensie |
+| Acceptatie of reactie teruggeven via diezelfde pagina | Jij, of je Chrome-extensie |
+| Antwoord of vervolgbericht voorstellen | Agent |
+
+**Instellen**
+1. `cp sales_profile.example.md data/sales_profile.md` en vul hem in. De map `data/` komt niet in Git.
+2. Vul `API_TOKEN` in `.env` in (zie hierboven) en herstart de bot. Zonder sleutel is er geen werklijst in de browser.
+3. Vertel de bot je campagnes en uitsluitingen, bijv. *"Maak een campagne Gouda: bedrijven met een wagenpark binnen 5 km
+   van Gouda, doel is een afspraak"* en *"Sluit Voorbeeld BV helemaal uit"* of *"Voorbeeld BV: wel verbinden, nooit
+   een bericht"*.
+4. Test één ronde met `/sales nu` en zet hem daarna aan met `/sales aan`.
+
+**Werklijst:** open `http://<server>:8080/sales` en log één keer in met je `API_TOKEN`. LinkedIn-acties hebben een
+profiellink; e-mails openen in je eigen mailprogramma. Klik daarna op *Gedaan*. Een Chrome-agent kun je bijvoorbeeld
+deze opdracht geven: *"Open de werklijst, voer elke actie letterlijk uit en klik op Gedaan. Kijk daarna in LinkedIn
+welke uitnodigingen geaccepteerd zijn en welke reacties er zijn, en geef die op de werklijst door."*
+
+**Vaste regels (in code, `assistant/sales/store.py`)**
+- Zonder jouw akkoord komt niets op de werklijst. Na een tekstwijziging moet je opnieuw akkoord geven.
+- Uitsluitingen gelden bij zoeken, voorstellen, goedkeuren én uitvoeren.
+- Eén eerste bericht per persoon, over alle kanalen; hooguit één opvolging, na minstens 14 dagen.
+- Connectieverzoeken gaan zonder notitie. Een LinkedIn-bericht kan pas na acceptatie.
+- Alleen e-mailadressen die het bedrijf op zijn eigen site publiceert, met bronlink; geen geraden adressen. De code
+  controleert het domein van de bron, niet of het adres er echt staat: klik de bron bij twijfel even aan.
+- Elke eerste mail en opvolging noemt de bron en een afmeldmogelijkheid. Wie zich afmeldt, wordt niet meer benaderd.
+- Daglimieten: standaard 20 connecties en 20 berichten (`SALES_MAX_...` in `.env`).
+
+**Let op**
+- **LinkedIn** verbiedt geautomatiseerde tools in zijn voorwaarden, ook browserextensies. Het risico is een beperkt of
+  geblokkeerd account. Deze agent logt daarom zelf niet in op LinkedIn; of je de werklijst laat uitvoeren door een
+  extensie is je eigen afweging.
+- **Privacy (AVG) en spamregels** gelden ook voor zakelijke mail. Stem gebruik namens je werkgever eerst af.
+- **Kosten:** elke ronde gebruikt API-tegoed en betaalde zoekopdrachten. Bekijk na een paar rondes het verbruik in de
+  Anthropic Console en pas zo nodig `SALES_MAX_RUNS_PER_DAY` aan.
+
 ## Commando's
 
 - Gewoon typen: praten met je assistent
@@ -152,6 +196,7 @@ Stond de computer om dat tijdstip uit, dan komt het overzicht alsnog als hij bin
 - `/herinneringen`: geplande herinneringen
 - `/overzicht`, `/ochtend`: ochtendoverzicht (zie hierboven)
 - `/stem`: spraakantwoorden aan/uit/auto
+- `/sales`, `/voorstellen`: sales agent (zie hierboven)
 - `/reset`: nieuw gesprek (taken, herinneringen en geheugen blijven bewaard)
 
 ## Techniek
@@ -162,6 +207,7 @@ Stond de computer om dat tijdstip uit, dan komt het overzicht alsnog als hij bin
 - `assistant/agent.py`: Claude-agentlus (model `claude-opus-5-5`, web search, server-side
   compaction voor lange gesprekken, automatische fallback bij een weigering)
 - `assistant/tools.py`: alle tools; `assistant/db.py`: SQLite-opslag in `data/`
+- `assistant/sales/`: sales agent (`store.py` regels en opslag, `runner.py` rondes, `web.py` werklijst)
 - `assistant/integrations/`: Google (Agenda/Gmail) en Microsoft Graph (Outlook)
 
 Instellingen in `.env`: `TIMEZONE` (standaard `Europe/Amsterdam`), `CLAUDE_MODEL`, `CLAUDE_EFFORT`

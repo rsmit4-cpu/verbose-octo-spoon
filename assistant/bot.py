@@ -18,6 +18,10 @@ from . import config
 from .agent import Assistant
 from .briefing import BRIEFING_PROMPT, BriefingSettings, parse_time
 from .db import Store
+from .sales import telegram as sales_telegram, web as sales_web
+from .sales.runner import SALES_PROMPT, SalesRunner
+from .sales.store import SalesStore
+from .sales.tools import SalesTools
 from .tools import Toolbox
 
 logging.basicConfig(format="%(asctime)s %(levelname)s %(name)s: %(message)s", level=logging.INFO)
@@ -72,8 +76,15 @@ def main() -> None:
         ]])
         await app.bot.send_message(chat_id, preview[:TELEGRAM_LIMIT], reply_markup=keyboard)
 
-    toolbox = Toolbox(store=store, tz=cfg.timezone, google=google, outlook=outlook, confirm=confirm)
+    sales_store = SalesStore(store.conn, cfg.timezone, cfg.sales_max_connects, cfg.sales_max_messages)
+    toolbox = Toolbox(store=store, tz=cfg.timezone, google=google, outlook=outlook, confirm=confirm,
+                      sales=SalesTools(sales_store, cfg.timezone, chat=True))
     assistant = Assistant(toolbox, model=cfg.model, effort=cfg.effort)
+    # De sales agent heeft een eigen gesprek en alleen onderzoek-tools: geen toegang tot je mail, agenda of geheugen.
+    sales_runner = SalesRunner(
+        store, sales_store,
+        Assistant(SalesTools(sales_store, cfg.timezone), model=cfg.model, effort=cfg.effort, system=SALES_PROMPT),
+        cfg.sales_profile, cfg.sales_interval_minutes, cfg.sales_max_runs, morning=cfg.sales_morning)
     briefings = BriefingSettings(store, cfg.briefing_time)
 
     def voice_mode(chat_id: int) -> str:
@@ -117,7 +128,8 @@ def main() -> None:
             "🎤 Je kunt ook een spraakbericht sturen (houd de microfoonknop ingedrukt); dan praat ik terug.\n"
             "☀️ Elke ochtend stuur ik je een dagoverzicht.\n\n"
             "/overzicht – dagoverzicht nu · /ochtend – tijdstip of uit · /stem – spraakantwoorden\n"
-            "/taken – je takenlijst · /herinneringen – geplande herinneringen · /reset – nieuw gesprek"
+            "/taken – je takenlijst · /herinneringen – geplande herinneringen · /reset – nieuw gesprek\n"
+            "/sales – sales agent · /voorstellen – acties die op je akkoord wachten"
         )
 
     async def reset(update: Update, _: ContextTypes.DEFAULT_TYPE) -> None:
@@ -279,6 +291,7 @@ def main() -> None:
     async def post_init(application: Application) -> None:
         application.bot_data["reminder_task"] = asyncio.create_task(reminder_loop())
         application.bot_data["briefing_task"] = asyncio.create_task(briefing_loop())
+        application.bot_data["sales_task"] = asyncio.create_task(application.bot_data["sales_loop"]())
         if cfg.api_token:
             from . import api
 
@@ -288,7 +301,9 @@ def main() -> None:
                 log.warning("API_TOKEN gezet maar ALLOWED_USER_IDS is leeg: snelkoppeling-API niet gestart.")
             else:
                 application.bot_data["api"] = await api.start(
-                    assistant, cfg.api_token, owner, cfg.api_host, cfg.api_port
+                    assistant, cfg.api_token, owner, cfg.api_host, cfg.api_port,
+                    extend=lambda web_app: sales_web.add_routes(
+                        web_app, sales_store, cfg.api_token, application.bot_data["sales_reply"]),
                 )
 
     async def post_shutdown(application: Application) -> None:
@@ -304,6 +319,7 @@ def main() -> None:
     app.add_handler(CommandHandler("ochtend", ochtend))
     app.add_handler(CommandHandler("taken", lambda u, c: quick(u, c, "list_tasks", {"include_done": False})))
     app.add_handler(CommandHandler("herinneringen", lambda u, c: quick(u, c, "list_reminders", {})))
+    sales_telegram.register(app, sales_runner, allowed, min(cfg.allowed_user_ids, default=None))
     app.add_handler(CallbackQueryHandler(on_button))
     app.add_handler(MessageHandler(filters.TEXT & ~filters.COMMAND, on_message))
     app.add_handler(MessageHandler(filters.VOICE | filters.AUDIO, on_voice))

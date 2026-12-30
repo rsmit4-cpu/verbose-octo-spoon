@@ -99,6 +99,7 @@ class Toolbox:
     tz: ZoneInfo
     google: Any = None
     outlook: Any = None
+    sales: Any = None
     confirm: ConfirmFn | None = None
 
     def definitions(self) -> list[dict]:
@@ -107,12 +108,16 @@ class Toolbox:
             tools += GOOGLE_TOOLS
         if self.outlook:
             tools += OUTLOOK_TOOLS
+        if self.sales:
+            tools += self.sales.definitions()
         return [*tools, WEB_SEARCH]
 
     def _fmt_utc(self, iso: str) -> str:
         return datetime.fromisoformat(iso).astimezone(self.tz).strftime("%a %d-%m-%Y %H:%M")
 
     async def run(self, name: str, args: dict, chat_id: int) -> str:
+        if self.sales and name.startswith("sales_"):
+            return await self.sales.run(name, args, chat_id)
         handler = getattr(self, f"_t_{name}", None)
         if handler is None:
             raise ValueError(f"Onbekende tool: {name}")

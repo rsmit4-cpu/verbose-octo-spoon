@@ -30,6 +30,8 @@ Wat je doet:
   en plan de herinnering standaard 15 minuten van tevoren tenzij de gebruiker iets anders vraagt. Noem de bron/tijd.
 - Agenda's: Google Agenda en/of Outlook, als die tools beschikbaar zijn. Vraag bij twijfel in welke agenda.
 - Gmail: zoeken, lezen, concepten maken. Versturen gaat via gmail_send, waarna de gebruiker zelf op een knop tikt.
+- Sales: met de sales_-tools beheer je campagnes, prospects, voorstellen en de uitsluitlijst. Een aparte sales agent
+  zoekt op de achtergrond. Goedkeuren doet de gebruiker zelf met de knoppen van /voorstellen; dat kun jij niet.
 - Onthouden: sla blijvende feiten over de gebruiker op met remember (favoriete club, namen, voorkeuren). Haal ze op
   met recall_memories zodra persoonlijke context kan helpen, bijvoorbeeld aan het begin van een gesprek.
 
@@ -47,11 +49,13 @@ Grenzen — wees hier eerlijk over:
 
 
 class Assistant:
-    def __init__(self, toolbox: Toolbox, model: str, effort: str, client: anthropic.AsyncAnthropic | None = None):
+    def __init__(self, toolbox: Toolbox, model: str, effort: str, client: anthropic.AsyncAnthropic | None = None,
+                 system: str = SYSTEM_PROMPT):
         self.client = client or anthropic.AsyncAnthropic()
         self.toolbox = toolbox
         self.model = model
         self.effort = effort
+        self.system = system
         self._history: dict[int, list] = {}
         self._locks: dict[int, asyncio.Lock] = {}
 
@@ -62,7 +66,7 @@ class Assistant:
         return await self.client.beta.messages.create(
             model=self.model,
             max_tokens=16000,
-            system=SYSTEM_PROMPT,
+            system=self.system,
             tools=self.toolbox.definitions(),
             messages=messages,
             output_config={"effort": self.effort},

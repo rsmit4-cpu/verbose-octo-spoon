@@ -20,7 +20,7 @@ SPOKEN_HINT = (
 )
 
 
-def build_app(assistant: Assistant, token: str, chat_id: int) -> web.Application:
+def build_app(assistant: Assistant, token: str, chat_id: int, extend=None) -> web.Application:
     async def ask(request: web.Request) -> web.Response:
         auth = request.headers.get("Authorization", "")
         if not hmac.compare_digest(auth.encode(), f"Bearer {token}".encode()):
@@ -45,11 +45,14 @@ def build_app(assistant: Assistant, token: str, chat_id: int) -> web.Application
 
     app = web.Application()
     app.add_routes([web.post("/ask", ask), web.get("/health", health)])
+    if extend:
+        extend(app)
     return app
 
 
-async def start(assistant: Assistant, token: str, chat_id: int, host: str, port: int) -> web.AppRunner:
-    runner = web.AppRunner(build_app(assistant, token, chat_id))
+async def start(assistant: Assistant, token: str, chat_id: int, host: str, port: int,
+                extend=None) -> web.AppRunner:
+    runner = web.AppRunner(build_app(assistant, token, chat_id, extend))
     await runner.setup()
     await web.TCPSite(runner, host, port).start()
     log.info("Snelkoppeling-API luistert op http://%s:%s/ask", host, port)

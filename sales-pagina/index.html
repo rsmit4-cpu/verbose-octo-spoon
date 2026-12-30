@@ -1,0 +1,148 @@
+<!DOCTYPE html>
+<html lang="nl"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Sales werklijst</title>
+<meta name="claude:search" content="Persoonlijke werklijst voor een sales agent. Je keurt voorgestelde connectieverzoeken, LinkedIn-berichten en e-mails goed, voert ze uit, geeft reacties door en beheert campagnes en uitsluitingen. Strak wit, zwart en rood met tabbladen. Ook wel: mini-CRM, outreach-bord, goedkeuringslijst.">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Archivo:wdth,wght@100..112,400..800&display=swap">
+<style>
+:root{color-scheme:light dark;--bg:light-dark(#fff,#0e0e0e);--ink:light-dark(#000,#f4f4f4);--soft:light-dark(#efefef,#1f1f1f);--mute:light-dark(#595959,#adadad);--red:#e4002b;--err:light-dark(#c40025,#ff6b83)}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.5 Archivo,Arial,sans-serif;overflow-x:clip}
+header,main{padding-inline:max(4vw,16px)}header>*,main{max-width:1160px;margin-inline:auto}
+header{border-top:12px solid var(--red);padding-top:22px}
+h1{font-size:clamp(32px,5vw,46px);line-height:1.05;font-weight:800;font-stretch:112%;margin:0 0 18px}
+h2{font-size:22px;line-height:1.2;margin:32px 0 10px}h3{font-size:18px;margin:0;line-height:1.3}
+nav{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));border-top:4px solid var(--ink)}
+nav button{all:unset;box-sizing:border-box;cursor:pointer;padding:12px 8px 12px 0;color:var(--mute);border-bottom:4px solid transparent}
+nav button[aria-selected=true]{color:var(--ink);border-color:var(--red);font-weight:700}
+nav b{display:block;font-size:clamp(34px,7vw,64px);line-height:1;font-weight:800;font-stretch:112%}
+:focus-visible{outline:3px solid var(--red)!important;outline-offset:2px}
+article{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,2fr);gap:8px 28px;padding:20px 0;border-top:1px solid var(--ink)}
+article p{margin:4px 0;overflow-wrap:anywhere}small{font-size:14px;color:var(--mute)}
+a{color:inherit;text-decoration-color:var(--red);text-underline-offset:3px;text-decoration-thickness:2px}
+button.b{font:600 16px Archivo,Arial,sans-serif;min-height:44px;padding:8px 18px;border:2px solid var(--ink);background:var(--bg);color:var(--ink);cursor:pointer}
+button.go{background:var(--red);border-color:var(--red);color:#fff}button:disabled{opacity:.45;cursor:default}
+.row{display:flex;flex-wrap:wrap;gap:8px;margin-top:10px;align-items:center}
+input,textarea,select{font:16px/1.5 Archivo,Arial,sans-serif;width:100%;min-height:44px;padding:9px 11px;border:1px solid var(--mute);background:var(--soft);color:var(--ink);border-radius:0}
+textarea{resize:vertical;min-height:130px}label{display:block;font-weight:600;margin-top:10px}
+pre{font:inherit;white-space:pre-wrap;overflow-wrap:anywhere;margin:0;background:var(--soft);padding:14px}
+.empty{background:var(--soft);padding:28px;margin-top:20px;font-size:18px}
+#note{position:sticky;top:0;z-index:2;background:var(--ink);color:var(--bg);padding:10px max(4vw,16px)}#note:empty{display:none}
+.two{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:0 48px}
+main{padding-bottom:70px}
+@media(max-width:640px){article,.two{grid-template-columns:minmax(0,1fr)}nav{font-size:14px}}
+</style></head><body>
+<div id="note" role="status"></div>
+<header><h1>Sales werklijst</h1><nav role="tablist" id="nav"></nav></header>
+<main id="main"><p class="empty">Gegevens laden…</p></main>
+<script>
+{
+const $=i=>document.getElementById(i),main=$('main'),note=$('note'),DAY=864e5,MAX={connect:20,bericht:20};
+const esc=s=>String(s??'').replace(/[&<>"']/g,c=>'&#'+c.charCodeAt()+';');
+const link=u=>/^https:\/\//.test(u||'')?`<a href="${esc(u)}" target="_blank" rel="noopener">${esc(u.replace(/^https:\/\/(www\.)?/,''))}</a>`:esc(u||'');
+const words=s=>' '+(String(s??'').toLowerCase().match(/[\p{L}\p{N}]+/gu)||[]).join(' ')+' ';
+const KIND={connect:'Connectieverzoek zonder notitie',eerste:'Eerste bericht',opvolging:'Opvolging',antwoord:'Antwoord op reactie'};
+const STATUS={nieuw:'Nieuw',uitgenodigd:'Uitgenodigd',verbonden:'Verbonden, nog geen bericht',benaderd:'Benaderd, wacht op reactie',in_gesprek:'In gesprek',afgemeld:'Wil geen contact'};
+const FOOT=p=>`\n\nIk vond uw zakelijke e-mailadres op ${p.emailSource}. Liever geen berichten van mij? Antwoord even, dan benader ik u niet meer.`;
+let db,tab='akkoord',q='',busy=false,late=false,loaded=new Set;const D={prospects:[],campaigns:[],exclusions:[],settings:[]},draft={};
+const say=t=>{note.textContent=t;clearTimeout(say.t);if(t)say.t=setTimeout(()=>note.textContent='',6000)};
+
+// Regels: gelden bij tonen, goedkeuren én uitvoeren.
+const excluded=p=>{let m='';for(const e of D.exclusions)if(words(e.pattern).trim()&&[p.company,p.name,p.email,p.website].some(v=>words(v).includes(words(e.pattern))))m=e.mode==='alles'||m==='alles'?'alles':'bericht';return m};
+const block=p=>{const t=p.todo;if(!t)return'';const x=excluded(p),same=(a,b)=>a&&b&&words(a)===words(b);
+ if(p.status==='afgemeld')return'wil geen contact';
+ if(x==='alles'||x&&t.kind!=='connect')return'staat op de uitsluitlijst';
+ if(t.channel==='linkedin'&&!/^https:\/\/([a-z]+\.)?linkedin\.com\/in\//.test(p.linkedin||''))return'geen LinkedIn-profiel';
+ if(t.channel==='email'&&(!p.email||!/^https?:\/\//.test(p.emailSource||'')))return'e-mailadres heeft geen bron';
+ if(t.kind!=='connect'&&!String(t.body||'').trim())return'leeg bericht';
+ if(t.kind==='eerste'&&p.contacted)return'al eerder benaderd';
+ if(t.kind==='eerste'&&t.channel==='linkedin'&&p.status!=='verbonden')return'nog niet verbonden';
+ if(t.kind==='opvolging'&&(p.status!=='benaderd'||p.followedUp||Date.now()-p.contactedAt<14*DAY))return'nog te vroeg of al opgevolgd';
+ if(D.prospects.some(o=>o.id!==p.id&&(o.contacted||o.status!=='nieuw')&&(same(o.linkedin,p.linkedin)||same(o.email,p.email)||same(o.name,p.name)&&same(o.company,p.company))))return'dubbel: staat al onder een andere prospect';
+ return''};
+const today=c=>D.prospects.flatMap(p=>p.history||[]).filter(h=>(h.kind==='connect')===c&&new Date(h.at).toDateString()===new Date().toDateString()).length;
+const pend=()=>D.prospects.filter(p=>p.todo?.state==='voorstel');
+const ready=()=>{const room={true:MAX.connect-today(true),false:MAX.bericht-today(false)};return D.prospects.filter(p=>p.todo?.state==='akkoord'&&!block(p)&&room[p.todo.kind==='connect']-->0)};
+const live=()=>D.prospects.filter(p=>p.status!=='nieuw'&&p.status!=='afgemeld');
+
+const who=p=>`<div><h3>${esc(p.company)}</h3><p>${esc([p.name,p.role].filter(Boolean).join(', '))||'Contactpersoon onbekend'}</p><small>${esc(p.campaign||'')}</small></div>`;
+const btn=(a,id,t,c='',dis='')=>`<button class="b ${c}" data-a="${a}" data-id="${esc(id)}" ${dis?'disabled':''}>${t}</button>`;
+const field=(id,v,area,ph='')=>area?`<textarea id="${esc(id)}" placeholder="${esc(ph)}">${esc(draft[id]??v)}</textarea>`:`<input id="${esc(id)}" value="${esc(draft[id]??v)}" placeholder="${esc(ph)}">`;
+const dest=p=>p.todo.channel==='email'?`${esc(p.email)}<br><small>Adres gevonden op ${link(p.emailSource)}</small>`:link(p.linkedin);
+
+const mails=l=>{const m=l.filter(p=>p.todo.channel==='email'),z=m.filter(p=>p.todo.zipped).length;return m.length?`<div class="empty"><h3>${m.length} e-mail${m.length>1?'s':''} voor Outlook</h3><p>Download de zip, pak hem uit en open elk bestand in Outlook. Controleer en verstuur zelf.</p><div class="row">${btn('zip','','Download zip','go')}${z?btn('zipdone','','Alle '+z+' uit de zip zijn verstuurd'):''}</div></div>`:''};
+// Conceptmails (.eml met X-Unsent) in een ongecomprimeerde zip, volledig in de browser gemaakt.
+const enc=new TextEncoder,b64=t=>{let x='';for(const c of enc.encode(t))x+=String.fromCharCode(c);return btoa(x)};
+const head=t=>{const out=[];let c='';for(const ch of String(t).replace(/[\r\n]+/g,' ')){if(enc.encode(c+ch).length>42){out.push(c);c=''}c+=ch}out.push(c);return out.map(x=>`=?UTF-8?B?${b64(x)}?=`).join('\r\n ')};
+const eml=p=>['To: '+p.email,'Subject: '+head(p.todo.subject||''),'X-Unsent: 1','MIME-Version: 1.0','Content-Type: text/plain; charset=utf-8','Content-Transfer-Encoding: base64','',b64(p.todo.body.replace(/\r?\n/g,'\r\n')).replace(/.{76}/g,'$&\r\n'),''].join('\r\n');
+const crc=u=>{let c=-1;for(const b of u){c^=b;for(let k=0;k<8;k++)c=c>>>1^(c&1?0xEDB88320:0)}return(c^-1)>>>0};
+const zip=files=>{const parts=[],dir=[];let off=0,size=0;const d=new Date,date=(d.getFullYear()-1980)<<9|(d.getMonth()+1)<<5|d.getDate(),time=d.getHours()<<11|d.getMinutes()<<5;
+ const rec=(sig,f)=>{const n=[];for(const[v,w]of f)for(let i=0;i<w;i++)n.push(v>>>8*i&255);return new Uint8Array([80,75,...sig,...n])};
+ for(const[name,text]of files){const n=enc.encode(name),u=enc.encode(text),base=[[20,2],[0x800,2],[0,2],[time,2],[date,2],[crc(u),4],[u.length,4],[u.length,4],[n.length,2],[0,2]];
+  const h=rec([3,4],base),c=rec([1,2],[[20,2],...base,[0,2],[0,2],[0,2],[0,4],[off,4]]);parts.push(h,n,u);dir.push(c,n);off+=h.length+n.length+u.length;size+=c.length+n.length}
+ return new Blob([...parts,...dir,rec([5,6],[[0,2],[0,2],[files.length,2],[files.length,2],[size,4],[off,4],[0,2]])])};
+const views={
+akkoord(){const l=pend(),c=l.filter(p=>p.todo.kind==='connect'),m=l.filter(p=>p.todo.kind!=='connect');
+ if(!l.length)return`<p class="empty">Niets om goed te keuren. Vraag Claude om een ronde: “doe een sales-ronde”.</p>`;
+ return(m.length?`<h2>Berichten</h2>`+m.map(p=>{const b=block(p),t=p.todo;return`<article>${who(p)}<div><p><b>${KIND[t.kind]||''}</b> via ${t.channel==='email'?'e-mail':'LinkedIn'}</p><p>${dest(p)}</p>${p.reply?`<p>Reactie: “${esc(p.reply.text)}”</p>`:''}<p><small>${esc(p.why||'')} ${link(p.source)}</small></p>
+ ${t.channel==='email'?`<label for="s-${esc(p.id)}">Onderwerp</label>${field('s-'+p.id,t.subject||'')}`:''}<label for="b-${esc(p.id)}">Bericht</label>${field('b-'+p.id,t.body||'',1)}
+ ${t.channel==='email'&&t.kind!=='antwoord'?`<p><small>Wordt toegevoegd: ${esc(FOOT(p).trim())}</small></p>`:''}
+ <div class="row">${btn('ok',p.id,'Akkoord','go',b)}${btn('no',p.id,'Afwijzen')}${b?`<span>Geblokkeerd: ${esc(b)}</span>`:''}</div></div></article>`}).join(''):'')+
+ (c.length?`<h2>Connectieverzoeken</h2><div class="row">${btn('allok','','Alle '+c.filter(p=>!block(p)).length+' akkoord','go')}</div>`+c.map(p=>{const b=block(p);return`<article>${who(p)}<div><p>${dest(p)}</p><p><small>${esc(p.why||'')} ${link(p.source)}</small></p><div class="row">${btn('ok',p.id,'Akkoord','',b)}${btn('no',p.id,'Afwijzen')}${b?`<span>Geblokkeerd: ${esc(b)}</span>`:''}</div></div></article>`}).join(''):'')},
+uitvoeren(){const l=ready(),all=D.prospects.filter(p=>p.todo?.state==='akkoord').length;
+ return`<p>Vandaag gedaan: ${today(true)} van ${MAX.connect} connecties en ${today(false)} van ${MAX.bericht} berichten.${all>l.length?` ${all-l.length} wachten op ruimte of zijn geblokkeerd.`:''}</p>`+mails(l)+
+ (l.map(p=>{const t=p.todo;return`<article>${who(p)}<div><p><b>${KIND[t.kind]||''}</b> via ${t.channel==='email'?'e-mail':'LinkedIn'}</p><p>${dest(p)}</p>${t.subject&&t.channel==='email'?`<p>Onderwerp: ${esc(t.subject)}</p>`:''}${t.kind==='connect'?'':`<pre>${esc(t.body)}</pre>`}
+ <div class="row">${t.kind==='connect'?'':btn('copy',p.id,'Kopieer bericht')}${btn('done',p.id,t.channel==='email'?'Verstuurd':'Gedaan','go')}${btn('no',p.id,'Niet doen')}</div></div></article>`}).join('')||`<p class="empty">Niets om uit te voeren. Keur eerst voorstellen goed.</p>`)},
+lopend(){const l=live().filter(p=>words([p.company,p.name].join(' ')).includes(words(q).trimEnd()));
+ return`<label for="q">Zoek op bedrijf of naam</label><input id="q" value="${esc(q)}">`+(l.map(p=>`<article>${who(p)}<div><p><b>${STATUS[p.status]||''}</b></p>${p.reply?`<p>Reactie: “${esc(p.reply.text)}”</p>`:''}
+ ${p.status==='uitgenodigd'?`<div class="row">${btn('acc',p.id,'Uitnodiging geaccepteerd','go')}</div>`:''}
+ ${p.status==='benaderd'||p.status==='in_gesprek'?`<label for="r-${esc(p.id)}">Nieuwe reactie</label>${field('r-'+p.id,'',1,'Plak hier wat je terugkreeg')}<div class="row">${btn('reply',p.id,'Bewaar reactie','go')}</div>`:''}
+ <div class="row">${btn('stop',p.id,'Wil geen contact')}</div></div></article>`).join('')||`<p class="empty">Nog geen lopende contacten.</p>`)},
+instellen(){const pr=D.settings.find(s=>s.id==='profile')?.text||'';
+ return`<h2>Verkoopprofiel</h2><label for="profile">Wie je bent, wat je verkoopt en je belangrijkste voordelen</label>${field('profile',pr,1,'De agent beweert niets wat hier of bij de campagne niet staat.')}<div class="row">${btn('profile','','Bewaar profiel','go')}</div>
+ <div class="two"><section><h2>Campagnes</h2>${D.campaigns.map(c=>`<article style="display:block"><h3>${esc(c.name)}</h3><p>${esc(c.target)}</p><p><small>${esc(c.pitch)}</small></p><div class="row">${btn('toggle',c.id,c.active?'Pauzeer':'Hervat')}${btn('editc',c.id,'Wijzig')}<span>${c.active?'Actief':'Gepauzeerd'}</span></div></article>`).join('')||'<p>Nog geen campagnes.</p>'}
+ <label for="cn">Naam</label>${field('cn','')}<label for="ct">Doelgroep en regio</label>${field('ct','',1)}<label for="cp">Boodschap en doel</label>${field('cp','',1)}<div class="row">${btn('camp','','Bewaar campagne','go')}</div></section>
+ <section><h2>Uitsluitingen</h2><label for="xp">Bedrijf, persoon of domein</label>${field('xp','')}<label for="xm">Regel</label><select id="xm"><option value="alles">Helemaal niet benaderen</option><option value="bericht" ${draft.xm==='bericht'?'selected':''}>Wel verbinden, nooit een bericht</option></select><div class="row">${btn('excl','','Sluit uit','go')}</div>
+ ${[...D.exclusions].sort((a,b)=>a.pattern<b.pattern?-1:1).map(e=>`<article style="display:block"><h3>${esc(e.pattern)}</h3><small>${e.mode==='alles'?'Helemaal niet':'Alleen verbinden'}${e.reason?' · '+esc(e.reason):''}</small><div class="row">${btn('unx',e.id,'Haal weg')}</div></article>`).join('')||'<p>Nog geen uitsluitingen.</p>'}</section></div>`}};
+function draw(force){
+ const a=document.activeElement;if(!force&&main.contains(a)&&/INPUT|TEXTAREA|SELECT/.test(a.tagName)){late=true;return}late=false;
+ const n={akkoord:pend().length,uitvoeren:ready().length,lopend:live().length,instellen:D.campaigns.filter(c=>c.active).length},L={akkoord:'Goedkeuren',uitvoeren:'Uitvoeren',lopend:'Lopend',instellen:'Campagnes'};
+ $('nav').innerHTML=Object.keys(L).map(k=>`<button role="tab" id="t-${k}" data-t="${k}" aria-selected="${k===tab}"><b>${n[k]}</b>${L[k]}</button>`).join('');
+ if(loaded.size===4)main.innerHTML=views[tab]()}
+const act={
+ async ok(p){const b=block(p);if(b)return say('Geblokkeerd: '+b);const t={...p.todo};if(t.kind!=='connect'){t.body=(draft['b-'+p.id]??t.body).trim();if(!t.body)return say('Het bericht is leeg.');if(t.channel==='email'){t.subject=draft['s-'+p.id]??t.subject;if(t.kind!=='antwoord'&&!t.body.endsWith(FOOT(p).trim()))t.body+=FOOT(p)}}
+  await save(p,{todo:{...t,state:'akkoord'}});delete draft['b-'+p.id];delete draft['s-'+p.id]},
+ async allok(){for(const p of pend().filter(p=>p.todo.kind==='connect'&&!block(p)))await save(p,{todo:{state:'akkoord'}})},
+ async no(p){await save(p,{todo:{state:'afgewezen'}})},
+ async copy(p){try{await navigator.clipboard.writeText(p.todo.body);say('Bericht gekopieerd.')}catch{say('Kopiëren lukte niet. Selecteer de tekst zelf.')}},
+ async done(p){const b=block(p);if(b)return say('Geblokkeerd: '+b);const t=p.todo,at=Date.now(),x={todo:{state:'gedaan'},history:[...(p.history||[]),{kind:t.kind,channel:t.channel,subject:t.subject||'',body:t.body||'',at}]};
+  if(t.kind==='connect')x.status='uitgenodigd';else if(t.kind==='antwoord'){x.status='in_gesprek';x.reply={handled:true}}else{x.status='benaderd';x.contacted=true;if(t.kind==='eerste')x.contactedAt=at;else x.followedUp=true}
+  await save(p,x)},
+ async zip(){const l=ready().filter(p=>p.todo.channel==='email'),bad=l.find(p=>!/^[^\s@<>,;:"]+@[^\s@<>,;:"]+\.[^\s@<>,;:"]+$/.test(p.email));if(bad)return say('Ongeldig e-mailadres bij '+bad.company);
+  const dl=await window.claude.use('downloads');if(!dl)return say('Downloaden kan hier niet. Open de pagina in je browser.');
+  const file=(p,i)=>[String(i+1).padStart(2,'0')+' '+(p.company.replace(/[^\p{L}\p{N} .-]/gu,'').trim().replace(/\.+$/,'').slice(0,60)||'prospect')+'.eml',eml(p)];
+  try{await dl.save({filename:'outlook-concepten.zip',data:zip(l.map(file))})}catch(x){return say(x.code==='declined'?'Download geannuleerd.':'Downloaden lukte niet. Probeer het opnieuw.')}
+  for(const p of l)await save(p,{todo:{zipped:true}});say('Zip gedownload. Er is nog niets verstuurd.')},
+ async zipdone(){for(const p of ready().filter(p=>p.todo.channel==='email'&&p.todo.zipped))await act.done(p)},
+ async acc(p){await save(p,{status:'verbonden'});say('Claude stelt in de volgende ronde een eerste bericht voor.')},
+ async reply(p){const v=(draft['r-'+p.id]||'').trim();if(!v)return say('Plak eerst de reactie.');const x={status:'in_gesprek',reply:{text:v,at:Date.now(),handled:false}};if(p.todo&&['voorstel','akkoord'].includes(p.todo.state))x.todo={state:'afgewezen'};await save(p,x);delete draft['r-'+p.id];say('Bewaard. Claude stelt in de volgende ronde een antwoord voor.')},
+ async stop(p){const x={status:'afgemeld'};if(p.todo)x.todo={state:'afgewezen'};await save(p,x)},
+ async profile(){const v=draft.profile;if(v==null)return;await db.doc('settings/profile').set({text:v});delete draft.profile;say('Profiel bewaard.')},
+ async camp(){const v=k=>(draft[k]||'').trim();if(!v('cn')||!v('ct'))return say('Vul een naam en doelgroep in.');const o=D.campaigns.find(c=>words(c.name)===words(v('cn'))),d={name:v('cn'),target:v('ct'),pitch:v('cp'),active:o?.active??true};o?await db.doc('campaigns/'+o.id).update(d):await db.collection('campaigns').add(d);['cn','ct','cp'].forEach(k=>delete draft[k]);say('Campagne bewaard.')},
+ async toggle(_,id){const c=D.campaigns.find(c=>c.id===id);await db.doc('campaigns/'+id).update({active:!c.active})},
+ async editc(_,id){const c=D.campaigns.find(c=>c.id===id);draft.cn=c.name;draft.ct=c.target;draft.cp=c.pitch;draw(true);$('cn').focus()},
+ async excl(){const v=(draft.xp||'').trim();if(!words(v).trim())return say('Vul een naam in.');await db.collection('exclusions').add({pattern:v,mode:$('xm').value,reason:''});delete draft.xp;delete draft.xm;say(v+' is uitgesloten.')},
+ async unx(_,id){await db.doc('exclusions/'+id).delete()}};
+const save=(p,x)=>db.doc('prospects/'+p.id).update(x);
+$('nav').onclick=e=>{const b=e.target.closest('[data-t]');if(b){tab=b.dataset.t;draw(true);$('t-'+tab).focus()}};
+main.oninput=e=>{if(e.target.id==='q'){q=e.target.value;const s=e.target.selectionStart;draw(true);$('q').focus();$('q').setSelectionRange(s,s)}else if(e.target.id)draft[e.target.id]=e.target.value;window.claude?.hot?.snapshot(()=>({tab,draft}))};
+main.addEventListener('focusout',()=>setTimeout(()=>late&&draw(),150));
+main.onclick=async e=>{const b=e.target.closest('[data-a]');if(!b||busy||!db)return;busy=true;b.disabled=true;
+ try{await act[b.dataset.a](D.prospects.find(p=>p.id===b.dataset.id),b.dataset.id)}catch(x){say('Opslaan is niet gelukt. Probeer het opnieuw.')}finally{busy=false;if(b.dataset.a!=='editc')draw(true)}};
+async function start(s){if(s?.tab){tab=s.tab;Object.assign(draft,s.draft)}draw(true);
+ const slow=setTimeout(()=>{if(loaded.size<4)main.innerHTML='<p class="empty">De gegevens zijn nog niet bereikbaar. Controleer of je bent ingelogd bij Claude.</p>'},10000);
+ db=await window.claude?.use?.('db');if(!db){clearTimeout(slow);main.innerHTML='<p class="empty">Open deze pagina ingelogd op claude.ai om je werklijst te zien.</p>';return}
+ for(const k of Object.keys(D))db.collection(k).onSnapshot(r=>{D[k]=r.docs.map(d=>({...d.data(),id:d.id}));if(!r.metadata?.fromCache||r.docs.length)loaded.add(k);if(loaded.size===4)clearTimeout(slow);draw()},()=>say('De verbinding is weg. Herlaad de pagina.'))}
+window.claude?.hot?.ready?window.claude.hot.ready(start):start(window.claude?.hot?.data);
+}
+</script></body></html>

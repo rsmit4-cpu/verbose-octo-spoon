@@ -145,7 +145,12 @@ FC Utrecht ben"). Je kunt direct op het overzicht reageren, bijv. "verplaats die
 
 Stond de computer om dat tijdstip uit, dan komt het overzicht alsnog als hij binnen 2 uur weer aan gaat.
 
-## Sales agent
+## Sales agent zonder Telegram
+
+De eenvoudigste variant draait in Claude: de skill `sales-ronde` zoekt prospects en `sales-pagina/index.html` is de
+privé-werklijst in je browser. Goedgekeurde e-mails download je daar als zip met Outlook-concepten (.eml).
+
+## Sales agent in de Telegram-bot
 
 Een agent die op de achtergrond doorwerkt: hij zoekt bedrijven en beslissers op internet, zoekt gepubliceerde zakelijke
 e-mailadressen, schrijft berichten en stelt antwoorden voor op reacties. **Hij verstuurt zelf nooit iets.**

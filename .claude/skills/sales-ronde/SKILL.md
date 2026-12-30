@@ -10,7 +10,7 @@ op `gedaan`, en verwijdert geen uitsluitingen.
 
 E-mails zet je op verzoek van de gebruiker meteen klaar, zonder goedkeuring te vragen: `state: "akkoord"`, met onder de
 tekst dezelfde bronvermelding als `FOOT` in `sales-pagina/index.html`. Op verzoek van de gebruiker staat er geen zin in
-over niet meer benaderen. Lever ze steeds in de chat als losse .eml-bestanden (geen zip) en zet dan `zipped: true`; de
+over niet meer benaderen. Lever ze steeds in de chat als .eml-bestanden, samen in één zip, en zet dan `zipped: true`; de
 gebruiker wil daarvoor niet naar de werklijst. Die blijft jouw administratie tegen dubbel benaderen: zet een prospect op
 verstuurd zodra de gebruiker dat meldt. LinkedIn-voorstellen blijven `voorstel`. Meld een afgeleid adres of iets dat je niet
 kon bevestigen altijd bij de oplevering. Versturen doet de gebruiker zelf.
@@ -27,6 +27,13 @@ kon bevestigen altijd bij de oplevering. Versturen doet de gebruiker zelf.
 
 ## Volgorde
 1. Lees alles: alle pagina's van elke collectie.
+   Controleer daarna op dubbel contact met LinkedIn, zonder de gebruiker iets te laten kopiëren:
+   - Lees de claimlijst van de LinkedIn-routine: de artifact van de gebruiker met "Claimlijst" in de titel (`list_artifacts`),
+     collectie `prospects` (`naam`, `bedrijf`, `status`, `datum`, `notitie`). Vergelijk op bedrijf en op naam; let op
+     schrijfwijzen en op rijen zonder bedrijf. De lijst kan achterlopen: noem de nieuwste datum erin.
+   - Vraag de sessie van de LinkedIn-dagronde (te vinden via `list_triggers`) met `send_message` naar de bedrijven die je
+     wilt mailen en meld welke al gemaild zijn. Alleen lezen, niets laten versturen. Antwoordt zij niet, zeg dat dan.
+   - Al een bericht of verzoek via LinkedIn: maak geen eerste e-mail. Meld het en laat de gebruiker kiezen.
 2. Reactie met `handled: false` en geen open voorstel: stel een antwoord voor via het kanaal van het contact. Bij een
    doorverwijzing: bedank kort en zoek die persoon op als nieuwe prospect.
    Prospect met `dmu: "nieuw"` (de gebruiker vond een beslisser via Claude in Chrome): lees naam, functie en `linkedin`,

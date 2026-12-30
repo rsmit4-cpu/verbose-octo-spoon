@@ -13,7 +13,7 @@ zelf `state` op `akkoord` of `gedaan`, en verwijdert geen uitsluitingen.
 - `campaigns/<id>`: `{name, target, pitch, active, lastRun}`
 - `exclusions/<id>`: `{pattern, mode: "alles"|"bericht", reason}`
 - `prospects/<id>`: `{campaign (naam), company, name, role, linkedin, email, emailSource, emailGuess, emailGeneral, emailGeneralSource, website, source, why,
-  status: nieuw|uitgenodigd|verbonden|benaderd|in_gesprek|afgemeld, contacted, contactedAt (ms), followedUp, history: [],
+  status: nieuw|uitgenodigd|verbonden|benaderd|in_gesprek|afgemeld, dmu, contacted, contactedAt (ms), followedUp, history: [],
   reply: {text, at, handled}, todo: {kind, channel, subject, body, state}}`
 - `todo.kind`: `connect|eerste|opvolging|antwoord`; `todo.channel`: `linkedin|email`; jij schrijft `state: "voorstel"`
 
@@ -21,6 +21,9 @@ zelf `state` op `akkoord` of `gedaan`, en verwijdert geen uitsluitingen.
 1. Lees alles: alle pagina's van elke collectie.
 2. Reactie met `handled: false` en geen open voorstel: stel een antwoord voor via het kanaal van het contact. Bij een
    doorverwijzing: bedank kort en zoek die persoon op als nieuwe prospect.
+   Prospect met `dmu: "nieuw"` (de gebruiker vond een beslisser via Claude in Chrome): lees naam, functie en `linkedin`,
+   schrijf het open voorstel opnieuw voor die persoon, bepaal het e-mailadres opnieuw volgens de regels hieronder en zet
+   `dmu: "verwerkt"`. Ook bij "verwerk de beslissers", dan alleen deze stap.
 3. Status `verbonden`, niet `contacted`, geen eerder voorstel van soort `eerste`: stel het eerste LinkedIn-bericht voor.
 4. Status `benaderd`, minstens 14 dagen na `contactedAt`, geen `followedUp`: stel één korte opvolging voor.
 5. Zijn er minder dan 60 open voorstellen? Neem de actieve campagne met de oudste `lastRun` en zoek maximaal 10 nieuwe

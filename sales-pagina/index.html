@@ -56,6 +56,7 @@ const block=p=>{const t=p.todo;if(!t)return'';const x=excluded(p),same=(a,b)=>a&
  if(t.channel==='linkedin'&&!/^https:\/\/([a-z]+\.)?linkedin\.com\/in\//.test(p.linkedin||''))return'geen LinkedIn-profiel';
  if(t.channel==='email'&&(!p.email||!/^https?:\/\//.test(p.emailSource||'')))return'e-mailadres heeft geen bron';
  if(t.kind!=='connect'&&!String(t.body||'').trim())return'leeg bericht';
+ if(t.kind==='eerste'&&p.dmu==='nieuw')return'nieuwe beslisser, Claude past dit voorstel nog aan';
  if(t.kind==='eerste'&&p.contacted)return'al eerder benaderd';
  if(t.kind==='eerste'&&t.channel==='linkedin'&&p.status!=='verbonden')return'nog niet verbonden';
  if(t.kind==='opvolging'&&(p.status!=='benaderd'||p.followedUp||Date.now()-p.contactedAt<14*DAY))return'nog te vroeg of al opgevolgd';
@@ -71,7 +72,7 @@ const btn=(a,id,t,c='',dis='')=>`<button class="b ${c}" data-a="${a}" data-id="$
 const field=(id,v,area,ph='')=>area?`<textarea id="${esc(id)}" placeholder="${esc(ph)}">${esc(draft[id]??v)}</textarea>`:`<input id="${esc(id)}" value="${esc(draft[id]??v)}" placeholder="${esc(ph)}">`;
 const dest=p=>p.todo.channel==='email'?`${esc(p.email)}<br>${p.emailGuess?`<b>Afgeleid adres, niet bevestigd.</b> <small>Format gezien op ${link(p.emailSource)}</small>`:`<small>Adres gevonden op ${link(p.emailSource)}</small>`}`:link(p.linkedin);
 
-const mails=l=>{const m=l.filter(p=>p.todo.channel==='email'),z=m.filter(p=>p.todo.zipped).length;return m.length?`<div class="empty"><h3>${m.length} e-mail${m.length>1?'s':''} voor Outlook</h3><p>Download de zip, pak hem uit en open elk bestand in Outlook. Controleer en verstuur zelf.</p><div class="row">${btn('zip','','Download zip','go')}${z?btn('zipdone','','Alle '+z+' uit de zip zijn verstuurd'):''}</div></div>`:''};
+const mails=l=>{const m=l.filter(p=>p.todo.channel==='email'),z=m.filter(p=>p.todo.zipped).length;return m.length?`<div class="empty"><h3>${m.length} e-mail${m.length>1?'s':''} voor Outlook</h3><p>Download de zip, pak hem uit en open elk bestand in Outlook. Controleer en verstuur zelf. Of plak de opdracht in Copilot van je werkaccount, die er concepten van maakt.</p><div class="row">${btn('zip','','Download zip','go')}${btn('copilot','','Kopieer voor Copilot')}${z?btn('zipdone','','Alle '+z+' uit de zip zijn verstuurd'):''}</div></div>`:''};
 // Conceptmails (.eml met X-Unsent) in een ongecomprimeerde zip, volledig in de browser gemaakt.
 const enc=new TextEncoder,b64=t=>{let x='';for(const c of enc.encode(t))x+=String.fromCharCode(c);return btoa(x)};
 const head=t=>{const out=[];let c='';for(const ch of String(t).replace(/[\r\n]+/g,' ')){if(enc.encode(c+ch).length>42){out.push(c);c=''}c+=ch}out.push(c);return out.map(x=>`=?UTF-8?B?${b64(x)}?=`).join('\r\n ')};
@@ -88,10 +89,29 @@ const zip=files=>{const parts=[],dir=[];let off=0,size=0;const d=new Date,date=(
  for(const[name,text]of files){const n=enc.encode(name),u=enc.encode(text),base=[[20,2],[0x800,2],[0,2],[time,2],[date,2],[crc(u),4],[u.length,4],[u.length,4],[n.length,2],[0,2]];
   const h=rec([3,4],base),c=rec([1,2],[[20,2],...base,[0,2],[0,2],[0,2],[0,4],[off,4]]);parts.push(h,n,u);dir.push(c,n);off+=h.length+n.length+u.length;size+=c.length+n.length}
  return new Blob([...parts,...dir,rec([5,6],[[0,2],[0,2],[files.length,2],[files.length,2],[size,4],[off,4],[0,2]])])};
+// Overdracht aan Claude in Chrome (beslissers zoeken) en Copilot (concepten maken): via kopiëren en plakken.
+const copy=async(t,ok)=>{try{await navigator.clipboard.writeText(t);say(ok)}catch{say('Kopiëren lukte niet. Probeer het opnieuw.')}};
+const seek=()=>pend().filter(p=>p.todo.channel==='email'&&!p.linkedin&&!p.dmu&&!excluded(p));
+const seekText=l=>`Zoek op LinkedIn bij elk bedrijf hieronder de persoon die beslist over het wagenpark, tankpassen of laadpassen. Volgorde: wagenparkbeheer, inkoop, facilitair of operations, en bij een klein bedrijf de directeur of eigenaar.
+
+Regels:
+- Alleen zoeken en lezen. Stuur geen connectieverzoeken of berichten.
+- Controleer dat de persoon daar nu werkt en dat het bedrijf in de juiste plaats zit. Twijfel je, sla het bedrijf dan over.
+- Werk rustig, één bedrijf tegelijk. Stop als LinkedIn een waarschuwing of controle toont.
+- Verzin niets.
+
+Geef per gevonden persoon precies één regel, zonder verdere tekst:
+Bedrijf | Naam | Functie | LinkedIn-profiellink
+
+Neem de bedrijfsnaam exact over uit deze lijst:
+${l.map(p=>`- ${p.company} (${p.website||'geen website'})${p.name?`, mogelijk ${p.name}`:''}`).join('\n')}`;
+const mailText=l=>`Maak van elke e-mail hieronder een concept in Outlook. Verstuur niets. Neem aan, onderwerp en tekst letterlijk over en verander of verkort niets. Kun je maar één concept tegelijk maken, begin dan met e-mail 1 en wacht daarna op mijn teken.
+${l.map((p,i)=>`\n=== E-mail ${i+1} van ${l.length} ===\nAan: ${p.email}\nOnderwerp: ${p.todo.subject||''}\nTekst:\n${p.todo.body}\n=== Einde e-mail ${i+1} ===`).join('\n')}`;
+const dmuCard=()=>{const l=seek();return l.length?`<div class="empty"><h3>Beslisser zoeken bij ${l.length} bedrij${l.length>1?'ven':'f'}</h3><p>Kopieer de opdracht naar Claude in Chrome. Plak het antwoord hieronder.</p><div class="row">${btn('seek','','Kopieer opdracht voor Chrome','go')}</div><label for="dmu">Gevonden beslissers</label>${field('dmu','',1,'Bedrijf | Naam | Functie | LinkedIn-profiellink')}<div class="row">${btn('dmu','','Bewaar beslissers')}</div></div>`:''};
 const views={
 akkoord(){const l=pend(),c=l.filter(p=>p.todo.kind==='connect'),m=l.filter(p=>p.todo.kind!=='connect');
  if(!l.length)return`<p class="empty">Niets om goed te keuren. Vraag Claude om een ronde: “doe een sales-ronde”.</p>`;
- return(m.length?`<h2>Berichten</h2>`+m.map(p=>{const b=block(p),t=p.todo;return`<article>${who(p)}<div><p><b>${KIND[t.kind]||''}</b> via ${t.channel==='email'?'e-mail':'LinkedIn'}</p><p>${dest(p)}</p>${p.reply?`<p>Reactie: “${esc(p.reply.text)}”</p>`:''}<p><small>${esc(p.why||'')} ${link(p.source)}</small></p>
+ return dmuCard()+(m.length?`<h2>Berichten</h2>`+m.map(p=>{const b=block(p),t=p.todo;return`<article>${who(p)}<div><p><b>${KIND[t.kind]||''}</b> via ${t.channel==='email'?'e-mail':'LinkedIn'}</p><p>${dest(p)}</p>${p.reply?`<p>Reactie: “${esc(p.reply.text)}”</p>`:''}<p><small>${esc(p.why||'')} ${link(p.source)}</small></p>
  ${t.channel==='email'?`<label for="s-${esc(p.id)}">Onderwerp</label>${field('s-'+p.id,t.subject||'')}`:''}<label for="b-${esc(p.id)}">Bericht</label>${field('b-'+p.id,t.body||'',1)}
  ${t.channel==='email'&&t.kind!=='antwoord'?`<p><small>Wordt toegevoegd: ${esc(FOOT(p).trim())}${window.SIGN?' Je Q8-banner komt onder je naam.':''}</small></p>`:''}
  <div class="row">${btn('ok',p.id,'Akkoord','go',b)}${btn('no',p.id,'Afwijzen')}${t.channel==='email'&&p.emailGuess&&p.emailGeneral?btn('general',p.id,'Gebruik '+esc(p.emailGeneral)):''}${b?`<span>Geblokkeerd: ${esc(b)}</span>`:''}</div></div></article>`}).join(''):'')+
@@ -131,6 +151,14 @@ const act={
   const file=(p,i)=>[String(i+1).padStart(2,'0')+' '+(p.company.replace(/[^\p{L}\p{N} .-]/gu,'').trim().replace(/\.+$/,'').slice(0,60)||'prospect')+'.eml',eml(p)];
   try{await dl.save({filename:'outlook-concepten.zip',data:zip(l.map(file))})}catch(x){return say(x.code==='declined'?'Download geannuleerd.':'Downloaden lukte niet. Probeer het opnieuw.')}
   for(const p of l)await save(p,{todo:{zipped:true}});say('Zip gedownload. Er is nog niets verstuurd.')},
+ async seek(){await copy(seekText(seek()),'Opdracht gekopieerd. Plak hem in Claude in Chrome.')},
+ async copilot(){await copy(mailText(ready().filter(p=>p.todo.channel==='email')),'Opdracht gekopieerd. Plak hem in Copilot.')},
+ async dmu(){const rest=[];let n=0;for(const line of(draft.dmu||'').split('\n')){if(!line.trim())continue;
+   const c=line.replace(/^[\s|*-]+/,'').split('|').map(x=>x.trim()),u=(c[3]||'').match(/linkedin\.com\/in\/([^\/?#\s)\]]+)/),hits=seek().filter(p=>words(p.company)===words(c[0]));
+   if(hits.length!==1||!c[1]||!u){rest.push(line);continue}
+   const p=hits[0],same=words(p.name)===words(c[1]);await save(p,{name:c[1],role:c[2]||p.role||'',linkedin:'https://www.linkedin.com/in/'+u[1]+'/',dmu:same?'bekend':'nieuw'});n++}
+  if(rest.length)draft.dmu=rest.join('\n');else delete draft.dmu;
+  say(`${n} beslisser${n===1?'':'s'} bewaard.${rest.length?` ${rest.length} regel${rest.length>1?'s':''} niet herkend; die staan er nog.`:''}${n?' Vraag Claude: “verwerk de beslissers”.':''}`)},
  async zipdone(){for(const p of ready().filter(p=>p.todo.channel==='email'&&p.todo.zipped))await act.done(p)},
  async acc(p){await save(p,{status:'verbonden'});say('Claude stelt in de volgende ronde een eerste bericht voor.')},
  async reply(p){const v=(draft['r-'+p.id]||'').trim();if(!v)return say('Plak eerst de reactie.');const x={status:'in_gesprek',reply:{text:v,at:Date.now(),handled:false}};if(p.todo&&['voorstel','akkoord'].includes(p.todo.state))x.todo={state:'afgewezen'};await save(p,x);delete draft['r-'+p.id];say('Bewaard. Claude stelt in de volgende ronde een antwoord voor.')},

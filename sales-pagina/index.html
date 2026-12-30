@@ -76,13 +76,16 @@ const mails=l=>{const m=l.filter(p=>p.todo.channel==='email'),z=m.filter(p=>p.to
 // Conceptmails (.eml met X-Unsent) in een ongecomprimeerde zip, volledig in de browser gemaakt.
 const enc=new TextEncoder,b64=t=>{let x='';for(const c of enc.encode(t))x+=String.fromCharCode(c);return btoa(x)};
 const head=t=>{const out=[];let c='';for(const ch of String(t).replace(/[\r\n]+/g,' ')){if(enc.encode(c+ch).length>42){out.push(c);c=''}c+=ch}out.push(c);return out.map(x=>`=?UTF-8?B?${b64(x)}?=`).join('\r\n ')};
-// De banner uit de Outlook-handtekening staat in handtekening.js (window.SIGN, base64-jpeg). Zonder dat bestand volgt alleen tekst.
+// De volledige Outlook-handtekening staat in handtekening.js: window.SIGN={text,html,images:[[cid,bestandsnaam,base64-jpeg]]}.
+// Die vervangt alles tussen de groet en de afmeldzin. Zonder dat bestand blijft de korte ondertekening uit de tekst staan.
 const wrap=x=>x.replace(/.{76}/g,'$&\r\n'),part=(type,x,more=[])=>['Content-Type: '+type,'Content-Transfer-Encoding: base64',...more,'',wrap(x),''].join('\r\n');
-const html=p=>{const f=FOOT(p).trim(),b=p.todo.body.trim(),has=b.endsWith(f),font="font-family:Calibri,Arial,sans-serif;color:#464646;",br=x=>esc(x).replace(/\r?\n/g,'<br>');
- return`<html><body><div style="${font}font-size:11pt">${br(has?b.slice(0,-f.length).trim():b)}</div>${window.SIGN?`<p><img src="cid:banner@q8" width="648" height="135" alt="40 years of the Q8 brand"></p>`:''}${has?`<p style="${font}font-size:9pt">${br(f)}</p>`:''}</body></html>`};
+const split=p=>{const f=FOOT(p).trim(),b=p.todo.body.trim(),has=b.endsWith(f),main=has?b.slice(0,-f.length).trim():b,m=window.SIGN&&main.match(/^[\s\S]*\n(?:met vriendelijke groet|vriendelijke groet|groet)[^\n]*/i);return{main:m?m[0]:main,sign:m?window.SIGN:null,foot:has?f:''}};
+const plain=p=>{const x=split(p);return[x.main,x.sign?.text,x.foot].filter(Boolean).join('\n\n')};
+const html=p=>{const x=split(p),font="font-family:Calibri,Arial,sans-serif;color:#464646;",br=x=>esc(x).replace(/\r?\n/g,'<br>');
+ return`<html><body><div style="${font}font-size:11pt">${br(x.main)}</div>${x.sign?'<br>'+x.sign.html:''}${x.foot?`<p style="${font}font-size:9pt">${br(x.foot)}</p>`:''}</body></html>`};
 const eml=p=>['To: '+p.email,'Subject: '+head(p.todo.subject||''),'X-Unsent: 1','MIME-Version: 1.0','Content-Type: multipart/related; type="multipart/alternative"; boundary="rel"','','--rel','Content-Type: multipart/alternative; boundary="alt"','','--alt',
- part('text/plain; charset=utf-8',b64(p.todo.body.replace(/\r?\n/g,'\r\n'))),'--alt',part('text/html; charset=utf-8',b64(html(p))),'--alt--','',
- ...(window.SIGN?['--rel',part('image/jpeg; name="banner.jpg"',window.SIGN,['Content-ID: <banner@q8>','Content-Disposition: inline; filename="banner.jpg"'])]:[]),'--rel--',''].join('\r\n');
+ part('text/plain; charset=utf-8',b64(plain(p).replace(/\r?\n/g,'\r\n'))),'--alt',part('text/html; charset=utf-8',b64(html(p))),'--alt--','',
+ ...(split(p).sign?.images||[]).flatMap(([id,file,data])=>['--rel',part(`image/jpeg; name="${file}"`,data,[`Content-ID: <${id}>`,`Content-Disposition: inline; filename="${file}"`])]),'--rel--',''].join('\r\n');
 const crc=u=>{let c=-1;for(const b of u){c^=b;for(let k=0;k<8;k++)c=c>>>1^(c&1?0xEDB88320:0)}return(c^-1)>>>0};
 const zip=files=>{const parts=[],dir=[];let off=0,size=0;const d=new Date,date=(d.getFullYear()-1980)<<9|(d.getMonth()+1)<<5|d.getDate(),time=d.getHours()<<11|d.getMinutes()<<5;
  const rec=(sig,f)=>{const n=[];for(const[v,w]of f)for(let i=0;i<w;i++)n.push(v>>>8*i&255);return new Uint8Array([80,75,...sig,...n])};
@@ -113,7 +116,7 @@ akkoord(){const l=pend(),c=l.filter(p=>p.todo.kind==='connect'),m=l.filter(p=>p.
  if(!l.length)return`<p class="empty">Niets om goed te keuren. Vraag Claude om een ronde: “doe een sales-ronde”.</p>`;
  return dmuCard()+(m.length?`<h2>Berichten</h2>`+m.map(p=>{const b=block(p),t=p.todo;return`<article>${who(p)}<div><p><b>${KIND[t.kind]||''}</b> via ${t.channel==='email'?'e-mail':'LinkedIn'}</p><p>${dest(p)}</p>${p.reply?`<p>Reactie: “${esc(p.reply.text)}”</p>`:''}<p><small>${esc(p.why||'')} ${link(p.source)}</small></p>
  ${t.channel==='email'?`<label for="s-${esc(p.id)}">Onderwerp</label>${field('s-'+p.id,t.subject||'')}`:''}<label for="b-${esc(p.id)}">Bericht</label>${field('b-'+p.id,t.body||'',1)}
- ${t.channel==='email'&&t.kind!=='antwoord'?`<p><small>Wordt toegevoegd: ${esc(FOOT(p).trim())}${window.SIGN?' Je Q8-banner komt onder je naam.':''}</small></p>`:''}
+ ${t.channel==='email'&&t.kind!=='antwoord'?`<p><small>Wordt toegevoegd: ${esc(FOOT(p).trim())}${window.SIGN?' Je volledige Q8-handtekening komt onder de groet.':''}</small></p>`:''}
  <div class="row">${btn('ok',p.id,'Akkoord','go',b)}${btn('no',p.id,'Afwijzen')}${t.channel==='email'&&p.emailGuess&&p.emailGeneral?btn('general',p.id,'Gebruik '+esc(p.emailGeneral)):''}${b?`<span>Geblokkeerd: ${esc(b)}</span>`:''}</div></div></article>`}).join(''):'')+
  (c.length?`<h2>Connectieverzoeken</h2><div class="row">${btn('allok','','Alle '+c.filter(p=>!block(p)).length+' akkoord','go')}</div>`+c.map(p=>{const b=block(p);return`<article>${who(p)}<div><p>${dest(p)}</p><p><small>${esc(p.why||'')} ${link(p.source)}</small></p><div class="row">${btn('ok',p.id,'Akkoord','',b)}${btn('no',p.id,'Afwijzen')}${b?`<span>Geblokkeerd: ${esc(b)}</span>`:''}</div></div></article>`}).join(''):'')},
 uitvoeren(){const l=ready(),all=D.prospects.filter(p=>p.todo?.state==='akkoord').length;

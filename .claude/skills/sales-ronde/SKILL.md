@@ -46,8 +46,12 @@ zelf `state` op `akkoord` of `gedaan`, en verwijdert geen uitsluitingen.
 - Kun je een bedrijfssite niet rechtstreeks openen, zoek dan met WebSearch en `allowed_domains` op alleen dat domein.
 - Noem in `why` eerlijk wat je niet kon bevestigen, zoals wagenpark, omvang of afstand.
 - Open geen LinkedIn-pagina's; neem een profiellink alleen over uit een zoekresultaat.
-- Berichten: Nederlands, maximaal ongeveer 120 woorden, persoonlijk, één duidelijke vraag, iets concreets over het
-  bedrijf. Beweer alleen wat in profiel of campagne staat; beloof geen prijzen.
+- LinkedIn-berichten: Nederlands, maximaal ongeveer 120 woorden, persoonlijk, één duidelijke vraag.
+- E-mails mogen rijker, ongeveer 130 tot 190 woorden: open met iets concreets dat je op hun eigen site zag en wat dat voor
+  hun tanken of laden betekent; noem daarna de twee tot vier voordelen uit het profiel die daar bij passen (niet
+  allemaal); sluit af met een concreet voorstel voor een korte afspraak bij hen. Geen standaardtekst die bij elk bedrijf
+  past, en een onderwerp dat over hen gaat.
+- Beweer alleen wat in profiel, campagne of bron staat; beloof geen prijzen.
 - Verstuur nooit e-mail en maak geen Gmail-concepten. De gebruiker downloadt goedgekeurde mails op de pagina als zip en
   verstuurt ze zelf vanuit Outlook.
 - De pagina voegt aan e-mails zelf een bronvermelding, afmeldzin en de Outlook-banner toe (`handtekening.js`, alleen bij

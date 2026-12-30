@@ -35,6 +35,7 @@ main{padding-bottom:70px}
 <div id="note" role="status"></div>
 <header><h1>Sales werklijst</h1><nav role="tablist" id="nav"></nav></header>
 <main id="main"><p class="empty">Gegevens laden…</p></main>
+<script src="handtekening.js"></script>
 <script>
 {
 const $=i=>document.getElementById(i),main=$('main'),note=$('note'),DAY=864e5,MAX={connect:20,bericht:20};
@@ -43,7 +44,7 @@ const link=u=>/^https:\/\//.test(u||'')?`<a href="${esc(u)}" target="_blank" rel
 const words=s=>' '+(String(s??'').toLowerCase().match(/[\p{L}\p{N}]+/gu)||[]).join(' ')+' ';
 const KIND={connect:'Connectieverzoek zonder notitie',eerste:'Eerste bericht',opvolging:'Opvolging',antwoord:'Antwoord op reactie'};
 const STATUS={nieuw:'Nieuw',uitgenodigd:'Uitgenodigd',verbonden:'Verbonden, nog geen bericht',benaderd:'Benaderd, wacht op reactie',in_gesprek:'In gesprek',afgemeld:'Wil geen contact'};
-const FOOT=p=>`\n\nIk vond uw zakelijke e-mailadres op ${p.emailSource}. Liever geen berichten van mij? Antwoord even, dan benader ik u niet meer.`;
+const FOOT=p=>`\n\n${p.emailGuess?'Ik heb uw zakelijke e-mailadres afgeleid van het adresformat op':'Ik vond uw zakelijke e-mailadres op'} ${p.emailSource}. Liever geen berichten van mij? Antwoord even, dan benader ik u niet meer.`;
 let db,tab='akkoord',q='',busy=false,late=false,loaded=new Set;const D={prospects:[],campaigns:[],exclusions:[],settings:[]},draft={};
 const say=t=>{note.textContent=t;clearTimeout(say.t);if(t)say.t=setTimeout(()=>note.textContent='',6000)};
 
@@ -68,13 +69,19 @@ const live=()=>D.prospects.filter(p=>p.status!=='nieuw'&&p.status!=='afgemeld');
 const who=p=>`<div><h3>${esc(p.company)}</h3><p>${esc([p.name,p.role].filter(Boolean).join(', '))||'Contactpersoon onbekend'}</p><small>${esc(p.campaign||'')}</small></div>`;
 const btn=(a,id,t,c='',dis='')=>`<button class="b ${c}" data-a="${a}" data-id="${esc(id)}" ${dis?'disabled':''}>${t}</button>`;
 const field=(id,v,area,ph='')=>area?`<textarea id="${esc(id)}" placeholder="${esc(ph)}">${esc(draft[id]??v)}</textarea>`:`<input id="${esc(id)}" value="${esc(draft[id]??v)}" placeholder="${esc(ph)}">`;
-const dest=p=>p.todo.channel==='email'?`${esc(p.email)}<br><small>Adres gevonden op ${link(p.emailSource)}</small>`:link(p.linkedin);
+const dest=p=>p.todo.channel==='email'?`${esc(p.email)}<br>${p.emailGuess?`<b>Afgeleid adres, niet bevestigd.</b> <small>Format gezien op ${link(p.emailSource)}</small>`:`<small>Adres gevonden op ${link(p.emailSource)}</small>`}`:link(p.linkedin);
 
 const mails=l=>{const m=l.filter(p=>p.todo.channel==='email'),z=m.filter(p=>p.todo.zipped).length;return m.length?`<div class="empty"><h3>${m.length} e-mail${m.length>1?'s':''} voor Outlook</h3><p>Download de zip, pak hem uit en open elk bestand in Outlook. Controleer en verstuur zelf.</p><div class="row">${btn('zip','','Download zip','go')}${z?btn('zipdone','','Alle '+z+' uit de zip zijn verstuurd'):''}</div></div>`:''};
 // Conceptmails (.eml met X-Unsent) in een ongecomprimeerde zip, volledig in de browser gemaakt.
 const enc=new TextEncoder,b64=t=>{let x='';for(const c of enc.encode(t))x+=String.fromCharCode(c);return btoa(x)};
 const head=t=>{const out=[];let c='';for(const ch of String(t).replace(/[\r\n]+/g,' ')){if(enc.encode(c+ch).length>42){out.push(c);c=''}c+=ch}out.push(c);return out.map(x=>`=?UTF-8?B?${b64(x)}?=`).join('\r\n ')};
-const eml=p=>['To: '+p.email,'Subject: '+head(p.todo.subject||''),'X-Unsent: 1','MIME-Version: 1.0','Content-Type: text/plain; charset=utf-8','Content-Transfer-Encoding: base64','',b64(p.todo.body.replace(/\r?\n/g,'\r\n')).replace(/.{76}/g,'$&\r\n'),''].join('\r\n');
+// De banner uit de Outlook-handtekening staat in handtekening.js (window.SIGN, base64-jpeg). Zonder dat bestand volgt alleen tekst.
+const wrap=x=>x.replace(/.{76}/g,'$&\r\n'),part=(type,x,more=[])=>['Content-Type: '+type,'Content-Transfer-Encoding: base64',...more,'',wrap(x),''].join('\r\n');
+const html=p=>{const f=FOOT(p).trim(),b=p.todo.body.trim(),has=b.endsWith(f),font="font-family:Calibri,Arial,sans-serif;color:#464646;",br=x=>esc(x).replace(/\r?\n/g,'<br>');
+ return`<html><body><div style="${font}font-size:11pt">${br(has?b.slice(0,-f.length).trim():b)}</div>${window.SIGN?`<p><img src="cid:banner@q8" width="648" height="135" alt="40 years of the Q8 brand"></p>`:''}${has?`<p style="${font}font-size:9pt">${br(f)}</p>`:''}</body></html>`};
+const eml=p=>['To: '+p.email,'Subject: '+head(p.todo.subject||''),'X-Unsent: 1','MIME-Version: 1.0','Content-Type: multipart/related; type="multipart/alternative"; boundary="rel"','','--rel','Content-Type: multipart/alternative; boundary="alt"','','--alt',
+ part('text/plain; charset=utf-8',b64(p.todo.body.replace(/\r?\n/g,'\r\n'))),'--alt',part('text/html; charset=utf-8',b64(html(p))),'--alt--','',
+ ...(window.SIGN?['--rel',part('image/jpeg; name="banner.jpg"',window.SIGN,['Content-ID: <banner@q8>','Content-Disposition: inline; filename="banner.jpg"'])]:[]),'--rel--',''].join('\r\n');
 const crc=u=>{let c=-1;for(const b of u){c^=b;for(let k=0;k<8;k++)c=c>>>1^(c&1?0xEDB88320:0)}return(c^-1)>>>0};
 const zip=files=>{const parts=[],dir=[];let off=0,size=0;const d=new Date,date=(d.getFullYear()-1980)<<9|(d.getMonth()+1)<<5|d.getDate(),time=d.getHours()<<11|d.getMinutes()<<5;
  const rec=(sig,f)=>{const n=[];for(const[v,w]of f)for(let i=0;i<w;i++)n.push(v>>>8*i&255);return new Uint8Array([80,75,...sig,...n])};
@@ -86,8 +93,8 @@ akkoord(){const l=pend(),c=l.filter(p=>p.todo.kind==='connect'),m=l.filter(p=>p.
  if(!l.length)return`<p class="empty">Niets om goed te keuren. Vraag Claude om een ronde: “doe een sales-ronde”.</p>`;
  return(m.length?`<h2>Berichten</h2>`+m.map(p=>{const b=block(p),t=p.todo;return`<article>${who(p)}<div><p><b>${KIND[t.kind]||''}</b> via ${t.channel==='email'?'e-mail':'LinkedIn'}</p><p>${dest(p)}</p>${p.reply?`<p>Reactie: “${esc(p.reply.text)}”</p>`:''}<p><small>${esc(p.why||'')} ${link(p.source)}</small></p>
  ${t.channel==='email'?`<label for="s-${esc(p.id)}">Onderwerp</label>${field('s-'+p.id,t.subject||'')}`:''}<label for="b-${esc(p.id)}">Bericht</label>${field('b-'+p.id,t.body||'',1)}
- ${t.channel==='email'&&t.kind!=='antwoord'?`<p><small>Wordt toegevoegd: ${esc(FOOT(p).trim())}</small></p>`:''}
- <div class="row">${btn('ok',p.id,'Akkoord','go',b)}${btn('no',p.id,'Afwijzen')}${b?`<span>Geblokkeerd: ${esc(b)}</span>`:''}</div></div></article>`}).join(''):'')+
+ ${t.channel==='email'&&t.kind!=='antwoord'?`<p><small>Wordt toegevoegd: ${esc(FOOT(p).trim())}${window.SIGN?' Je Q8-banner komt onder je naam.':''}</small></p>`:''}
+ <div class="row">${btn('ok',p.id,'Akkoord','go',b)}${btn('no',p.id,'Afwijzen')}${t.channel==='email'&&p.emailGuess&&p.emailGeneral?btn('general',p.id,'Gebruik '+esc(p.emailGeneral)):''}${b?`<span>Geblokkeerd: ${esc(b)}</span>`:''}</div></div></article>`}).join(''):'')+
  (c.length?`<h2>Connectieverzoeken</h2><div class="row">${btn('allok','','Alle '+c.filter(p=>!block(p)).length+' akkoord','go')}</div>`+c.map(p=>{const b=block(p);return`<article>${who(p)}<div><p>${dest(p)}</p><p><small>${esc(p.why||'')} ${link(p.source)}</small></p><div class="row">${btn('ok',p.id,'Akkoord','',b)}${btn('no',p.id,'Afwijzen')}${b?`<span>Geblokkeerd: ${esc(b)}</span>`:''}</div></div></article>`}).join(''):'')},
 uitvoeren(){const l=ready(),all=D.prospects.filter(p=>p.todo?.state==='akkoord').length;
  return`<p>Vandaag gedaan: ${today(true)} van ${MAX.connect} connecties en ${today(false)} van ${MAX.bericht} berichten.${all>l.length?` ${all-l.length} wachten op ruimte of zijn geblokkeerd.`:''}</p>`+mails(l)+
@@ -112,6 +119,7 @@ function draw(force){
 const act={
  async ok(p){const b=block(p);if(b)return say('Geblokkeerd: '+b);const t={...p.todo};if(t.kind!=='connect'){t.body=(draft['b-'+p.id]??t.body).trim();if(!t.body)return say('Het bericht is leeg.');if(t.channel==='email'){t.subject=draft['s-'+p.id]??t.subject;if(t.kind!=='antwoord'&&!t.body.endsWith(FOOT(p).trim()))t.body+=FOOT(p)}}
   await save(p,{todo:{...t,state:'akkoord'}});delete draft['b-'+p.id];delete draft['s-'+p.id]},
+ async general(p){await save(p,{email:p.emailGeneral,emailSource:p.emailGeneralSource,emailGuess:false})},
  async allok(){for(const p of pend().filter(p=>p.todo.kind==='connect'&&!block(p)))await save(p,{todo:{state:'akkoord'}})},
  async no(p){await save(p,{todo:{state:'afgewezen'}})},
  async copy(p){try{await navigator.clipboard.writeText(p.todo.body);say('Bericht gekopieerd.')}catch{say('Kopiëren lukte niet. Selecteer de tekst zelf.')}},

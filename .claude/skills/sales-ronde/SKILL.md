@@ -33,6 +33,8 @@ zelf `state` op `akkoord` of `gedaan`, en verwijdert geen uitsluitingen.
 - Alleen gegevens die je echt in een bron zag. Raad geen naam, functie, LinkedIn-link of e-mailadres.
 - E-mailadres alleen als het letterlijk op de eigen website van het bedrijf staat voor zakelijk contact;
   `emailSource` is die pagina. Liefst een algemeen of afdelingsadres. Geen adressendatabases.
+- Kun je een bedrijfssite niet rechtstreeks openen, zoek dan met WebSearch en `allowed_domains` op alleen dat domein.
+- Noem in `why` eerlijk wat je niet kon bevestigen, zoals wagenpark, omvang of afstand.
 - Open geen LinkedIn-pagina's; neem een profiellink alleen over uit een zoekresultaat.
 - Berichten: Nederlands, maximaal ongeveer 120 woorden, persoonlijk, één duidelijke vraag, iets concreets over het
   bedrijf. Beweer alleen wat in profiel of campagne staat; beloof geen prijzen.

@@ -33,7 +33,8 @@ kon bevestigen altijd bij de oplevering. Versturen doet de gebruiker zelf.
      schrijfwijzen en op rijen zonder bedrijf. De lijst kan achterlopen: noem de nieuwste datum erin.
    - Vraag de sessie van de LinkedIn-dagronde (te vinden via `list_triggers`) met `send_message` naar de bedrijven die je
      wilt mailen en meld welke al gemaild zijn. Alleen lezen, niets laten versturen. Antwoordt zij niet, zeg dat dan.
-   - Al een bericht of verzoek via LinkedIn: maak geen eerste e-mail. Meld het en laat de gebruiker kiezen.
+   - Alleen een verzoek of bericht zonder reactie is geen bezwaar: maak de e-mail gewoon. Is er via LinkedIn of e-mail al een
+     reactie geweest (ook een afwijzing, afspraak of klantstatus), maak dan geen eerste e-mail en meld het. Is dat onbekend, zeg dat.
 2. Reactie met `handled: false` en geen open voorstel: stel een antwoord voor via het kanaal van het contact. Bij een
    doorverwijzing: bedank kort en zoek die persoon op als nieuwe prospect.
    Prospect met `dmu: "nieuw"` (de gebruiker vond een beslisser via Claude in Chrome): lees naam, functie en `linkedin`,

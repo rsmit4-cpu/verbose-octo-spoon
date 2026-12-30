@@ -44,7 +44,7 @@ const link=u=>/^https:\/\//.test(u||'')?`<a href="${esc(u)}" target="_blank" rel
 const words=s=>' '+(String(s??'').toLowerCase().match(/[\p{L}\p{N}]+/gu)||[]).join(' ')+' ';
 const KIND={connect:'Connectieverzoek zonder notitie',eerste:'Eerste bericht',opvolging:'Opvolging',antwoord:'Antwoord op reactie'};
 const STATUS={nieuw:'Nieuw',uitgenodigd:'Uitgenodigd',verbonden:'Verbonden, nog geen bericht',benaderd:'Benaderd, wacht op reactie',in_gesprek:'In gesprek',afgemeld:'Wil geen contact'};
-const FOOT=p=>`\n\n${p.emailGuess?'Ik heb uw zakelijke e-mailadres afgeleid van het adresformat op':'Ik vond uw zakelijke e-mailadres op'} ${p.emailSource}. Liever geen berichten van mij? Antwoord even, dan benader ik u niet meer.`;
+const FOOT=p=>`\n\n${p.emailGuess?'Ik heb uw zakelijke e-mailadres afgeleid van het adresformat op':'Ik vond uw zakelijke e-mailadres op'} ${p.emailSource}.`;
 let db,tab='akkoord',q='',busy=false,late=false,loaded=new Set;const D={prospects:[],campaigns:[],exclusions:[],settings:[]},draft={};
 const say=t=>{note.textContent=t;clearTimeout(say.t);if(t)say.t=setTimeout(()=>note.textContent='',6000)};
 
@@ -77,11 +77,13 @@ const mails=l=>{const m=l.filter(p=>p.todo.channel==='email'),z=m.filter(p=>p.to
 const enc=new TextEncoder,b64=t=>{let x='';for(const c of enc.encode(t))x+=String.fromCharCode(c);return btoa(x)};
 const head=t=>{const out=[];let c='';for(const ch of String(t).replace(/[\r\n]+/g,' ')){if(enc.encode(c+ch).length>42){out.push(c);c=''}c+=ch}out.push(c);return out.map(x=>`=?UTF-8?B?${b64(x)}?=`).join('\r\n ')};
 // De volledige Outlook-handtekening staat in handtekening.js: window.SIGN={text,html,images:[[cid,bestandsnaam,base64-jpeg]]}.
-// Die vervangt alles tussen de groet en de afmeldzin. Zonder dat bestand blijft de korte ondertekening uit de tekst staan.
+// Die vervangt alles tussen de groet en de bronvermelding. Zonder dat bestand blijft de korte ondertekening uit de tekst staan.
 const wrap=x=>x.replace(/.{76}/g,'$&\r\n'),part=(type,x,more=[])=>['Content-Type: '+type,'Content-Transfer-Encoding: base64',...more,'',wrap(x),''].join('\r\n');
+// Links in een e-mail staan in de tekst als [woorden](https://adres).
+const LINK=/\[([^\]\n]+)\]\((https:[^)\s]+)\)/g;
 const split=p=>{const f=FOOT(p).trim(),b=p.todo.body.trim(),has=b.endsWith(f),main=has?b.slice(0,-f.length).trim():b,m=window.SIGN&&main.match(/^[\s\S]*\n(?:met vriendelijke groet|vriendelijke groet|groet)[^\n]*/i);return{main:m?m[0]:main,sign:m?window.SIGN:null,foot:has?f:''}};
-const plain=p=>{const x=split(p);return[x.main,x.sign?.text,x.foot].filter(Boolean).join('\n\n')};
-const html=p=>{const x=split(p),font="font-family:Calibri,Arial,sans-serif;color:#464646;",br=x=>esc(x).replace(/\r?\n/g,'<br>');
+const plain=p=>{const x=split(p);return[x.main,x.sign?.text,x.foot].filter(Boolean).join('\n\n').replace(LINK,'$1 ($2)')};
+const html=p=>{const x=split(p),font="font-family:Calibri,Arial,sans-serif;color:#464646;",br=x=>esc(x).replace(LINK,'<a href="$2">$1</a>').replace(/\r?\n/g,'<br>');
  return`<html><body><div style="${font}font-size:11pt">${br(x.main)}</div>${x.sign?'<br>'+x.sign.html:''}${x.foot?`<p style="${font}font-size:9pt">${br(x.foot)}</p>`:''}</body></html>`};
 const eml=p=>['To: '+p.email,'Subject: '+head(p.todo.subject||''),'X-Unsent: 1','MIME-Version: 1.0','Content-Type: multipart/related; type="multipart/alternative"; boundary="rel"','','--rel','Content-Type: multipart/alternative; boundary="alt"','','--alt',
  part('text/plain; charset=utf-8',b64(plain(p).replace(/\r?\n/g,'\r\n'))),'--alt',part('text/html; charset=utf-8',b64(html(p))),'--alt--','',
@@ -109,7 +111,7 @@ Bedrijf | Naam | Functie | LinkedIn-profiellink
 Neem de bedrijfsnaam exact over uit deze lijst:
 ${l.map(p=>`- ${p.company} (${p.website||'geen website'})${p.name?`, mogelijk ${p.name}`:''}`).join('\n')}`;
 const mailText=l=>`Maak van elke e-mail hieronder een concept in Outlook. Verstuur niets. Neem aan, onderwerp en tekst letterlijk over en verander of verkort niets. Kun je maar één concept tegelijk maken, begin dan met e-mail 1 en wacht daarna op mijn teken.
-${l.map((p,i)=>`\n=== E-mail ${i+1} van ${l.length} ===\nAan: ${p.email}\nOnderwerp: ${p.todo.subject||''}\nTekst:\n${p.todo.body}\n=== Einde e-mail ${i+1} ===`).join('\n')}`;
+${l.map((p,i)=>`\n=== E-mail ${i+1} van ${l.length} ===\nAan: ${p.email}\nOnderwerp: ${p.todo.subject||''}\nTekst:\n${p.todo.body.replace(LINK,'$1 ($2)')}\n=== Einde e-mail ${i+1} ===`).join('\n')}`;
 const dmuCard=()=>{const l=seek();return l.length?`<div class="empty"><h3>Beslisser zoeken bij ${l.length} bedrij${l.length>1?'ven':'f'}</h3><p>Kopieer de opdracht naar Claude in Chrome. Plak het antwoord hieronder.</p><div class="row">${btn('seek','','Kopieer opdracht voor Chrome','go')}</div><label for="dmu">Gevonden beslissers</label>${field('dmu','',1,'Bedrijf | Naam | Functie | LinkedIn-profiellink')}<div class="row">${btn('dmu','','Bewaar beslissers')}</div></div>`:''};
 const views={
 akkoord(){const l=pend(),c=l.filter(p=>p.todo.kind==='connect'),m=l.filter(p=>p.todo.kind!=='connect');
@@ -145,7 +147,7 @@ const act={
  async general(p){await save(p,{email:p.emailGeneral,emailSource:p.emailGeneralSource,emailGuess:false})},
  async allok(){for(const p of pend().filter(p=>p.todo.kind==='connect'&&!block(p)))await save(p,{todo:{state:'akkoord'}})},
  async no(p){await save(p,{todo:{state:'afgewezen'}})},
- async copy(p){try{await navigator.clipboard.writeText(p.todo.body);say('Bericht gekopieerd.')}catch{say('Kopiëren lukte niet. Selecteer de tekst zelf.')}},
+ async copy(p){try{await navigator.clipboard.writeText(p.todo.body.replace(LINK,'$1 ($2)'));say('Bericht gekopieerd.')}catch{say('Kopiëren lukte niet. Selecteer de tekst zelf.')}},
  async done(p){const b=block(p);if(b)return say('Geblokkeerd: '+b);const t=p.todo,at=Date.now(),x={todo:{state:'gedaan'},history:[...(p.history||[]),{kind:t.kind,channel:t.channel,subject:t.subject||'',body:t.body||'',at}]};
   if(t.kind==='connect')x.status='uitgenodigd';else if(t.kind==='antwoord'){x.status='in_gesprek';x.reply={handled:true}}else{x.status='benaderd';x.contacted=true;if(t.kind==='eerste')x.contactedAt=at;else x.followedUp=true}
   await save(p,x)},
